@@ -28,7 +28,6 @@
                     ['label' => 'Slug', 'key' => 'slug'],
                     ['label' => 'Description', 'key' => 'description'],
                     ['label' => 'Status', 'key' => 'status', 'type' => 'status-boolean'],
-                    ['label' => 'Permissions', 'key' => 'permissions', 'type' => 'roles-list'],
                     ['label' => 'Created', 'key' => 'created_at'],
                 ];
 
@@ -54,57 +53,93 @@
 </div>
 
 <!-- CREATE/EDIT ROLE DIALOG -->
-<x-dialog 
-    title="Role" 
+<x-dialog
+    title="Role"
     subtitle=""
     size="md"
     id="roleDialog"
 >
-    <x-form
+    <form
         action=""
         method="POST"
         id="roleForm"
-        :fields="[
-            [
-                'name' => 'name',
-                'label' => 'Role Name',
-                'type' => 'text',
-                'placeholder' => 'Enter role name',
-                'required' => true,
-            ],
-            [
-                'name' => 'slug',
-                'label' => 'Slug',
-                'type' => 'text',
-                'placeholder' => 'Auto-generated from name if empty',
-                'required' => false,
-            ],
-            [
-                'name' => 'description',
-                'label' => 'Description',
-                'type' => 'textarea',
-                'placeholder' => 'Enter role description',
-                'required' => false,
-            ],
-            [
-                'name' => 'status',
-                'label' => 'Status',
-                'type' => 'checkbox',
-                'value' => '1',
-                'checked' => true,
-            ],
-            [
-                'name' => 'permissions',
-                'label' => 'Assign Permissions',
-                'type' => 'checkbox-group',
-                'options' => $permissions->pluck('name', 'id')->toArray(),
-            ],
-        ]"
-        submitButtonText="Save Role"
-        submitButtonClass="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg font-medium transition"
-        :showCancelButton="true"
-        cancelButtonUrl="javascript:closeDialog('roleDialog')"
-    />
+        class="space-y-6"
+    >
+        @csrf
+        <input type="hidden" name="_method" value="POST" id="methodInput">
+        <div class="space-y-4">
+            <!-- Role Name -->
+            <div>
+                <label for="name" class="block text-sm font-medium text-gray-700 mb-2">
+                    Role Name
+                    <span class="text-red-500">*</span>
+                </label>   
+                <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    placeholder="Enter role name"
+                    required
+                />
+                <p id="nameError" class="text-red-500 text-sm mt-1 hidden"></p>
+            </div>
+
+            <!-- Slug -->
+            <div>
+                <label for="slug" class="block text-sm font-medium text-gray-700 mb-1">Slug</label>
+                <input
+                    type="text"
+                    id="slug"
+                    name="slug"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    placeholder="Auto-generated from name if empty"
+                />
+            </div>
+
+            <!-- Description -->
+            <div>
+                <label for="description" class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <textarea
+                    id="description"
+                    name="description"
+                    rows="4"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    placeholder="Enter role description"
+                ></textarea>
+            </div>
+
+            <!-- Status -->
+            <div class="flex items-center pt-2">
+                <input
+                    type="checkbox"
+                    id="status"
+                    name="status"
+                    value="1"
+                    class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                    checked
+                />
+                <label for="status" class="ml-2 block text-sm text-gray-900">Active</label>
+            </div>
+        </div>
+
+        <!-- Buttons -->
+        <div class="flex justify-end gap-3 pt-4 border-t border-gray-200">
+            <button
+                type="button"
+                onclick="closeDialog('roleDialog')"
+                class="px-6 py-2 bg-gray-300 hover:bg-gray-400 text-gray-800 rounded-lg font-medium transition"
+            >
+                Cancel
+            </button>
+            <button
+                type="submit"
+                class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition"
+            >
+                Save Role
+            </button>
+        </div>
+    </form>
 </x-dialog>
 
 <!-- DELETE ROLE DIALOG -->
@@ -139,225 +174,207 @@
 </x-dialog>
 
 <script>
-    let currentRoleId = null;
-    const allPermissions = @json($permissions->pluck('name', 'id')->toArray());
+    const RoleManager = {
+        formId: 'roleForm',
+        dialogId: 'roleDialog',
+        deleteFormId: 'deleteRoleForm',
+        deleteDialogId: 'deleteRoleDialog',
+        currentRoleId: null,
 
-    function openRoleDialog(roleId = null) {
-        const dialog = document.getElementById('roleDialog');
-        const dialogHeader = dialog.querySelector('.flex.items-center.justify-between');
-        const dialogTitle = dialogHeader.querySelector('h2');
-        let dialogSubtitle = dialogHeader.querySelector('p');
-        const form = document.getElementById('roleForm');
-        const submitBtn = form.querySelector('button[type="submit"]');
-        const methodInput = form.querySelector('input[name="_method"]');
+        init() {
+            this.form = document.getElementById(this.formId);
+            this.deleteForm = document.getElementById(this.deleteFormId);
+            
+            if (this.form) this.form.addEventListener('submit', (e) => this.handleSave(e));
+            if (this.deleteForm) this.deleteForm.addEventListener('submit', (e) => this.handleDelete(e));
+        },
 
-        currentRoleId = roleId;
+        clearErrors() {
+            const nameError = document.getElementById('nameError');
+            if (nameError) {
+                nameError.textContent = '';
+                nameError.classList.add('hidden');
+            }
+        },
 
-        if (roleId) {
-            fetch('{{ route("admin.permissions.roles.show", ":id") }}'.replace(':id', roleId), {
+        displayErrors(errors) {
+            this.clearErrors();
+            if (errors.name && errors.name[0]) {
+                const nameError = document.getElementById('nameError');
+                if (nameError) {
+                    nameError.textContent = errors.name[0];
+                    nameError.classList.remove('hidden');
+                }
+            }
+        },
+
+        setDialogMode(isEdit, roleId) {
+            const dialog = document.getElementById(this.dialogId);
+            const dialogHeader = dialog.querySelector('.flex.items-center.justify-between');
+            const title = dialogHeader.querySelector('h2');
+            let subtitle = dialogHeader.querySelector('p');
+            const submitBtn = this.form.querySelector('button[type="submit"]');
+            const methodInput = document.getElementById('methodInput');
+
+            if (!subtitle) {
+                subtitle = document.createElement('p');
+                subtitle.className = 'text-sm text-gray-600 mt-1';
+                dialogHeader.querySelector('div').appendChild(subtitle);
+            }
+
+            if (isEdit) {
+                title.textContent = 'Edit Role';
+                subtitle.textContent = 'Update role information';
+                submitBtn.textContent = 'Update Role';
+                this.form.action = '{{ route("admin.permissions.roles.update", ":id") }}'.replace(':id', roleId);
+                methodInput.value = 'PUT';
+            } else {
+                title.textContent = 'Create New Role';
+                subtitle.textContent = 'Add a new role to your system';
+                submitBtn.textContent = 'Create Role';
+                this.form.action = '{{ route("admin.permissions.roles.store") }}';
+                methodInput.value = 'POST';
+            }
+        },
+
+        loadRoleData(roleId) {
+            const row = document.querySelector(`[data-row-id="${roleId}"]`);
+            if (!row) return null;
+            
+            return JSON.parse(row.getAttribute('data-row-data'));
+        },
+
+        populateForm(roleData) {
+            if (!roleData) return;
+            
+            this.form.querySelector('input[name="name"]').value = roleData.name || '';
+            this.form.querySelector('input[name="slug"]').value = roleData.slug || '';
+            this.form.querySelector('textarea[name="description"]').value = roleData.description || '';
+            this.form.querySelector('input[name="status"]').checked = roleData.status || false;
+        },
+
+        resetForm() {
+            this.form.reset();
+            this.form.querySelector('input[name="status"]').checked = true;
+        },
+
+        openDialog(roleId = null) {
+            this.clearErrors();
+            this.currentRoleId = roleId;
+
+            if (roleId) {
+                this.setDialogMode(true, roleId);
+                const roleData = this.loadRoleData(roleId);
+                this.populateForm(roleData);
+            } else {
+                this.setDialogMode(false);
+                this.resetForm();
+            }
+
+            openDialog(this.dialogId);
+        },
+
+        openDeleteDialog(roleId) {
+            document.getElementById(this.deleteFormId).action = 
+                '{{ route("admin.permissions.roles.destroy", ":id") }}'.replace(':id', roleId);
+            openDialog(this.deleteDialogId);
+        },
+
+        handleSave(e) {
+            e.preventDefault();
+            
+            const submitBtn = this.form.querySelector('button[type="submit"]');
+            const originalText = submitBtn.textContent;
+            
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Saving...';
+
+            const formData = new FormData(this.form);
+            // Ensure status is always sent (0 or 1)
+            const statusCheckbox = this.form.querySelector('input[name="status"]');
+            formData.set('status', statusCheckbox.checked ? 1 : 0);
+
+            fetch(this.form.action, {
+                method: 'POST',
+                body: formData,
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
                     'Accept': 'application/json'
                 }
             })
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    return response.json().then(data => {
+                        throw { status: response.status, data };
+                    });
+                }
+                return response.json();
+            })
             .then(data => {
-                if (!data.role) {
-                    if (typeof showToast === 'function') {
-                        showToast('Role not found', 'error');
-                    }
-                    return;
-                }
-
-                const role = data.role;
-
-                dialogTitle.textContent = 'Edit Role';
-                if (!dialogSubtitle) {
-                    dialogSubtitle = document.createElement('p');
-                    dialogSubtitle.className = 'text-sm text-gray-600 mt-1';
-                    dialogHeader.querySelector('div').appendChild(dialogSubtitle);
-                }
-                dialogSubtitle.textContent = 'Update role information';
-                submitBtn.textContent = 'Update Role';
-
-                form.action = '{{ route("admin.permissions.roles.update", ":id") }}'.replace(':id', roleId);
-                if (!methodInput) {
-                    const methodField = document.createElement('input');
-                    methodField.type = 'hidden';
-                    methodField.name = '_method';
-                    methodField.value = 'PUT';
-                    form.appendChild(methodField);
+                if (data.success) {
+                    closeDialog(this.dialogId);
+                    HttpService.toast(data.message || 'Saved successfully', 'success');
+                    setTimeout(() => window.location.reload(), 800);
                 } else {
-                    methodInput.value = 'PUT';
+                    if (data.errors) {
+                        this.displayErrors(data.errors);
+                    }
+                    HttpService.toast(data.message || 'Something went wrong', 'error');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = originalText;
                 }
-
-                form.querySelector('input[name="name"]').value = role.name || '';
-                
-                const slugInput = form.querySelector('input[name="slug"]');
-                if (slugInput) {
-                    slugInput.value = role.slug || '';
-                }
-                
-                const descriptionTextarea = form.querySelector('textarea[name="description"]');
-                if (descriptionTextarea) {
-                    descriptionTextarea.value = role.description || '';
-                }
-                
-                const statusCheckbox = form.querySelector('input[name="status"]');
-                if (statusCheckbox) {
-                    statusCheckbox.checked = role.status !== undefined ? role.status : true;
-                }
-
-                const permissionCheckboxes = form.querySelectorAll('input[type="checkbox"][name="permissions[]"]');
-                const rolePermissionIds = role.permissions ? role.permissions.map(p => p.id) : [];
-                permissionCheckboxes.forEach(checkbox => {
-                    checkbox.checked = rolePermissionIds.includes(parseInt(checkbox.value));
-                });
-
-                openDialog('roleDialog');
             })
             .catch(error => {
-                console.error('Error:', error);
-                if (typeof showToast === 'function') {
-                    showToast('Error loading role', 'error');
+                if (error.status === 422 && error.data?.errors) {
+                    this.displayErrors(error.data.errors);
+                    HttpService.toast(error.data.message || 'Validation failed', 'error');
+                } else {
+                    HttpService.toast('Error: Something went wrong', 'error');
                 }
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalText;
             });
-        } else {
-            dialogTitle.textContent = 'Create New Role';
-            if (!dialogSubtitle) {
-                dialogSubtitle = document.createElement('p');
-                dialogSubtitle.className = 'text-sm text-gray-600 mt-1';
-                dialogHeader.querySelector('div').appendChild(dialogSubtitle);
-            }
-            dialogSubtitle.textContent = 'Add a new role to your system';
-            submitBtn.textContent = 'Create Role';
+        },
 
-            form.action = '{{ route("admin.permissions.roles.store") }}';
-            if (methodInput) {
-                methodInput.remove();
-            }
+        handleDelete(e) {
+            e.preventDefault();
 
-            form.reset();
+            const submitBtn = this.deleteForm.querySelector('button[type="submit"]');
+            const originalText = submitBtn.textContent;
 
-            // Reset status checkbox to checked by default
-            const statusCheckbox = form.querySelector('input[name="status"]');
-            if (statusCheckbox) {
-                statusCheckbox.checked = true;
-            }
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Deleting...';
 
-            const permissionCheckboxes = form.querySelectorAll('input[type="checkbox"][name="permissions[]"]');
-            permissionCheckboxes.forEach(checkbox => {
-                checkbox.checked = false;
-            });
-
-            openDialog('roleDialog');
+            HttpService.delete(this.deleteForm.action, { reload: false })
+                .then(data => {
+                    if (data.success) {
+                        closeDialog(this.deleteDialogId);
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        HttpService.toast(data.message || 'Something went wrong', 'error');
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = originalText;
+                    }
+                })
+                .catch(() => {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = originalText;
+                });
         }
+    };
+
+    // Expose to global scope for onclick handlers
+    function openRoleDialog(roleId) {
+        RoleManager.openDialog(roleId);
     }
 
     function openDeleteRoleDialog(roleId) {
-        document.getElementById('deleteRoleForm').action = '{{ route("admin.permissions.roles.destroy", ":id") }}'.replace(':id', roleId);
-        openDialog('deleteRoleDialog');
+        RoleManager.openDeleteDialog(roleId);
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
-        const roleForm = document.getElementById('roleForm');
-        const deleteForm = document.getElementById('deleteRoleForm');
-
-        if (roleForm) {
-            roleForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                
-                const formData = new FormData(this);
-                const submitBtn = this.querySelector('button[type="submit"]');
-                const originalText = submitBtn.textContent;
-                
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Saving...';
-
-                fetch(this.action, {
-                    method: 'POST',
-                    body: formData,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        closeDialog('roleDialog');
-                        if (typeof showToast === 'function') {
-                            showToast(data.message || 'Role saved successfully!', 'success');
-                        }
-                        setTimeout(() => {
-                            window.location.reload();
-                        }, 1000);
-                    } else {
-                        if (typeof showToast === 'function') {
-                            showToast(data.message || 'Something went wrong', 'error');
-                        }
-                        submitBtn.disabled = false;
-                        submitBtn.textContent = originalText;
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    if (typeof showToast === 'function') {
-                        showToast('Error: Something went wrong', 'error');
-                    }
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = originalText;
-                });
-            });
-        }
-
-        if (deleteForm) {
-            deleteForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-
-                const submitBtn = this.querySelector('button[type="submit"]');
-                const originalText = submitBtn.textContent;
-
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Deleting...';
-
-                fetch(this.action, {
-                    method: 'POST',
-                    body: new FormData(this),
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        closeDialog('deleteRoleDialog');
-                        if (typeof showToast === 'function') {
-                            showToast(data.message || 'Role deleted successfully!', 'success');
-                        }
-                        setTimeout(() => {
-                            window.location.reload();
-                        }, 1000);
-                    } else {
-                        if (typeof showToast === 'function') {
-                            showToast(data.message || 'Something went wrong', 'error');
-                        }
-                        submitBtn.disabled = false;
-                        submitBtn.textContent = originalText;
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    if (typeof showToast === 'function') {
-                        showToast('Error: Something went wrong', 'error');
-                    }
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = originalText;
-                });
-            });
-        }
-    });
+    document.addEventListener('DOMContentLoaded', () => RoleManager.init());
 </script>
 
 @endsection
+
+

@@ -14,10 +14,57 @@ class PermissionController extends Controller
      */
     public function index()
     {
-        $users = User::with('roles.permissions')->latest()->paginate(10);
-        $roles = Role::with('permissions')->orderBy('name')->get();
+        $users = User::with('role.permissions')->latest()->paginate(10);
+        $roles = Role::with('permissions')->latest()->get();
+        $permissions = Permission::latest()->get();
+
+        // Build $modulesMap dynamically từ permissions trong DB
+        $modulesMap = [];
+
+        foreach ($permissions as $permission) {
+            $permName = $permission->name;
+            $permModules = $permission->modules; // cast array
+
+            // TH1: Có cột modules định danh (VD: ["users"])
+            if (!empty($permModules) && is_array($permModules)) {
+                $parts = explode('.', $permName, 2);
+                $action = (count($parts) === 2) ? $parts[1] : $permName;
+                
+                foreach ($permModules as $mod) {
+                    if (!isset($modulesMap[$mod])) $modulesMap[$mod] = [];
+                    if (!in_array($action, $modulesMap[$mod])) $modulesMap[$mod][] = $action;
+                }
+            } else {
+                // TH2: Fallback parse từ name dạng "module.action"
+                $parts = explode('.', $permName, 2);
+                if (count($parts) === 2) {
+                    [$mod, $act] = $parts;
+                    if (!isset($modulesMap[$mod])) $modulesMap[$mod] = [];
+                    if (!in_array($act, $modulesMap[$mod])) $modulesMap[$mod][] = $act;
+                }
+            }
+        }
+
+        // Sort modules và actions
+        ksort($modulesMap);
+        foreach ($modulesMap as &$acts) {
+            sort($acts);
+        }
+        unset($acts);
+
+        $modules = $modulesMap;
+
+        return view('admin.permissions.index', compact('users', 'roles', 'permissions', 'modules'));
+    }
+
+    /**
+     * Quản lý Roles
+     */
+    public function roles()
+    {
+        $roles = Role::with('permissions')->latest()->paginate(10);
         $permissions = Permission::orderBy('name')->get();
-        
+
         // Danh sách các modules và actions
         $modules = [
             'users' => ['create', 'read', 'update', 'delete'],
@@ -28,18 +75,7 @@ class PermissionController extends Controller
             'orders' => ['create', 'read', 'update', 'delete'],
         ];
 
-        return view('admin.permissions.index', compact('users', 'roles', 'permissions', 'modules'));
-    }
-
-    /**
-     * Quản lý Roles
-     */
-    public function roles()
-    {
-        $roles = Role::with('permissions')->orderBy('name')->paginate(10);
-        $permissions = Permission::orderBy('name')->get();
-        
-        return view('admin.permissions.roles', compact('roles', 'permissions'));
+        return view('admin.permissions.roles', compact('roles', 'permissions', 'modules'));
     }
 
     /**
@@ -64,9 +100,19 @@ class PermissionController extends Controller
      */
     public function permissions()
     {
-        $permissions = Permission::orderBy('name')->paginate(10);
-        
-        return view('admin.permissions.permissions', compact('permissions'));
+        $permissions = Permission::latest()->paginate(10);
+
+        // Danh sách các modules
+        $modules = [
+            'users' => ['create', 'read', 'update', 'delete'],
+            'categories' => ['create', 'read', 'update', 'delete'],
+            'news' => ['create', 'read', 'update', 'delete'],
+            'contacts' => ['create', 'read', 'update', 'delete'],
+            'products' => ['create', 'read', 'update', 'delete'],
+            'orders' => ['create', 'read', 'update', 'delete'],
+        ];
+
+        return view('admin.permissions.permissions', compact('permissions', 'modules'));
     }
 
     /**
@@ -211,48 +257,106 @@ class PermissionController extends Controller
     }
 
     /**
-     * Tạo permission mới
+     * Tạo permission mới (hỗ trợ batch: nhiều modules × nhiều actions)
      */
     public function storePermission(Request $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:permissions,name',
+        $request->validate([
+            'modules'     => 'required|array|min:1',
+            'modules.*'   => 'string',
+            'actions'     => 'required|array|min:1',
+            'actions.*'   => 'string',
+            'description' => 'nullable|string',
+            'status'      => 'nullable|boolean',
         ]);
 
-        $permission = Permission::create($validated);
+        $modules     = $request->input('modules');     // VD: ['users', 'products']
+        $actions     = $request->input('actions');     // VD: ['create', 'read']
+        $description = $request->input('description');
+        $status      = $request->boolean('status', true);
+
+        $created  = [];
+        $skipped  = [];
+
+        // Tạo tất cả tổ hợp module × action
+        foreach ($modules as $mod) {
+            foreach ($actions as $act) {
+                $permName = strtolower($mod) . '.' . strtolower($act);
+
+                // Bỏ qua nếu đã tồn tại
+                if (Permission::where('name', $permName)->exists()) {
+                    $skipped[] = $permName;
+                    continue;
+                }
+
+                $perm = Permission::create([
+                    'name'        => $permName,
+                    'modules'     => json_encode([$mod]),
+                    'description' => $description,
+                    'status'      => $status,
+                ]);
+                $created[] = $perm->name;
+            }
+        }
+
+        $total   = count($created);
+        $skippedCount = count($skipped);
 
         if ($request->ajax()) {
+            $msg = $total > 0
+                ? "Đã tạo {$total} permission" . ($skippedCount > 0 ? ", bỏ qua {$skippedCount} đã tồn tại" : '') . '!'
+                : "Tất cả permissions đã tồn tại ({$skippedCount} bỏ qua).";
+
             return response()->json([
-                'success' => true,
-                'message' => 'Permission created successfully!',
-                'permission' => $permission,
+                'success'  => $total > 0 || $skippedCount > 0,
+                'message'  => $msg,
+                'created'  => $created,
+                'skipped'  => $skipped,
             ]);
         }
 
-        return redirect()->route('admin.permissions.permissions')->with('success', 'Permission created successfully!');
+        return redirect()->route('admin.permissions.permissions')
+            ->with('success', "Đã tạo {$total} permissions!");
     }
 
     /**
-     * Cập nhật permission
+     * Cập nhật permission (single edit)
      */
     public function updatePermission(Request $request, Permission $permission)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:permissions,name,' . $permission->id,
+            'name'        => 'required|string|max:255|unique:permissions,name,' . $permission->id,
+            'modules'     => 'nullable|array',
+            'modules.*'   => 'string',
+            'actions'     => 'nullable|array',
+            'actions.*'   => 'string',
+            'description' => 'nullable|string',
+            'status'      => 'nullable|boolean',
         ]);
 
-        $permission->update($validated);
+        // Tính modules từ tên permission (module = phần trước dấu chấm)
+        $parts = explode('.', $validated['name'], 2);
+        $moduleFromName = $parts[0] ?? null;
+        $modulesToSave = $validated['modules'] ?? ($moduleFromName ? [$moduleFromName] : []);
+
+        $permission->update([
+            'name'        => $validated['name'],
+            'modules'     => json_encode($modulesToSave),
+            'description' => $validated['description'] ?? $permission->description,
+            'status'      => $validated['status'] ?? $permission->status,
+        ]);
 
         if ($request->ajax()) {
             return response()->json([
-                'success' => true,
-                'message' => 'Permission updated successfully!',
-                'permission' => $permission->fresh(),
+                'success'    => true,
+                'message'    => 'Đã cập nhật permission!',
+                'permission' => $permission->fresh()
             ]);
         }
 
         return redirect()->route('admin.permissions.permissions')->with('success', 'Permission updated successfully!');
     }
+
 
     /**
      * Xóa permission

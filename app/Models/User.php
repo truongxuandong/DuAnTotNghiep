@@ -22,7 +22,7 @@ class User extends Authenticatable
         'email',
         'phone',
         'password',
-        'role',
+        'role_id',
         'status',
     ];
 
@@ -51,28 +51,34 @@ class User extends Authenticatable
     }
 
     /**
-     * Get roles for this user
+     * Get the role for this user
      */
-    public function roles()
+    public function role()
     {
-        return $this->belongsToMany(Role::class, 'user_role');
+        return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * Get all permissions through the user's role
+     */
+    public function permissions()
+    {
+        return $this->role ? $this->role->permissions : collect();
     }
 
     /**
      * Check if user has a specific role
      */
-    public function hasRole($roleName)
+    public function hasRole($roleSlug)
     {
-        return $this->roles()->where('name', $roleName)->exists();
+        return $this->role && $this->role->slug === $roleSlug;
     }
 
     /**
-     * Check if user has a specific permission (through roles)
+     * Check if user has a specific permission (through role)
      */
     public function hasPermission($permissionName)
     {
-        return $this->roles()->whereHas('permissions', function ($query) use ($permissionName) {
-            $query->where('name', $permissionName);
-        })->exists();
+        return $this->role && $this->role->permissions()->where('name', $permissionName)->exists();
     }
 }

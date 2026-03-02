@@ -11,6 +11,14 @@ class Permission extends Model
 
     protected $fillable = [
         'name',
+        'modules',
+        'description',
+        'status',
+    ];
+
+    protected $casts = [
+        'modules' => 'array',
+        'status'  => 'boolean',
     ];
 
     /**

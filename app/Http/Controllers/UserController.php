@@ -15,7 +15,7 @@ class UserController extends Controller
      */
     public function index(Request $request)
     {
-        $query = User::with('roles')->latest();
+        $query = User::with('role')->latest();
 
         if ($search = $request->get('search')) {
             $query->where(function ($q) use ($search) {
@@ -36,16 +36,29 @@ class UserController extends Controller
      */
     public function form(Request $request, User $user = null)
     {
-        // Get mode from query parameter or default to 'view'
-        $mode = $request->get('mode', 'view');
-        
+        $roles = Role::orderBy('name')->get();
+        $permissions = Permission::orderBy('name')->get();
+
+        // Determine mode based on route or parameter
+        $mode = $request->get('mode');
+
+        if (!$mode) {
+            // Auto-detect mode based on route or user presence
+            $routeName = $request->route()->getName();
+            if ($routeName === 'admin.users.create') {
+                $mode = 'create';
+                $user = null;
+            } elseif ($routeName === 'admin.users.edit') {
+                $mode = 'edit';
+            } else {
+                $mode = 'view';
+            }
+        }
+
         // Validate mode
         if (!in_array($mode, ['create', 'edit', 'view'])) {
             $mode = 'view';
         }
-
-        $roles = Role::orderBy('name')->get();
-        $permissions = Permission::orderBy('name')->get();
 
         if ($mode === 'create') {
             $user = null;
@@ -63,7 +76,7 @@ class UserController extends Controller
         }
 
         // Load relationships
-        $user->load('roles.permissions');
+        $user->load('role.permissions');
 
         if ($request->ajax() && $mode === 'view') {
             return response()->json([
@@ -80,15 +93,15 @@ class UserController extends Controller
      */
     public function show(Request $request, User $user)
     {
-        $user->load('roles');
-        
+        $user->load('role');
+
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
                 'user' => $user,
             ]);
         }
-        
+
         $request->merge(['mode' => 'view']);
         return $this->form($request, $user);
     }
@@ -103,26 +116,19 @@ class UserController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'phone' => 'nullable|string|max:20',
             'password' => 'required|string|min:8|confirmed',
-            'role' => 'nullable|string|in:customer,admin',
+            'role_id' => 'nullable|exists:roles,id',
             'status' => 'required|boolean',
-            'roles' => 'nullable|array',
-            'roles.*' => 'exists:roles,id',
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
 
         $user = User::create($validated);
 
-        // Assign roles
-        if ($request->has('roles')) {
-            $user->roles()->sync($request->roles);
-        }
-
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
                 'message' => 'User created successfully!',
-                'user' => $user->load('roles'),
+                'user' => $user->load('role'),
             ]);
         }
 
@@ -139,10 +145,8 @@ class UserController extends Controller
             'email' => 'required|email|max:255|unique:users,email,' . $user->id,
             'phone' => 'nullable|string|max:20',
             'password' => 'nullable|string|min:8|confirmed',
-            'role' => 'nullable|string|in:customer,admin',
+            'role_id' => 'nullable|exists:roles,id',
             'status' => 'required|boolean',
-            'roles' => 'nullable|array',
-            'roles.*' => 'exists:roles,id',
         ]);
 
         if (!empty($validated['password'])) {
@@ -153,18 +157,11 @@ class UserController extends Controller
 
         $user->update($validated);
 
-        // Sync roles
-        if ($request->has('roles')) {
-            $user->roles()->sync($request->roles);
-        } else {
-            $user->roles()->detach();
-        }
-
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
                 'message' => 'User updated successfully!',
-                'user' => $user->fresh()->load('roles'),
+                'user' => $user->fresh()->load('role'),
             ]);
         }
 

@@ -48,6 +48,7 @@ Route::post('admin/users', [UserController::class, 'store'])->name('admin.users.
 Route::get('admin/users/form/{user}', [UserController::class, 'form'])->name('admin.users.form');
 Route::get('admin/users/{user}', [UserController::class, 'form'])->name('admin.users.show');
 Route::get('admin/users/{user}/edit', [UserController::class, 'form'])->name('admin.users.edit');
+Route::get('admin/users/{user}/view', [UserController::class, 'form'])->name('admin.users.view');
 Route::put('admin/users/{user}', [UserController::class, 'update'])->name('admin.users.update');
 Route::delete('admin/users/{user}', [UserController::class, 'destroy'])->name('admin.users.destroy');
 
