@@ -4,7 +4,7 @@ return [
     [
         'label' => 'Manage Products',
         'icon' => 'fa-box',
-        'url' => '#',
+        'url' => fn() => route('admin.products.index'),
     ],
     [
         'label' => 'Manage Orders',

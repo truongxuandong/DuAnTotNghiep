@@ -65,3 +65,13 @@ Route::post('admin/permissions/permissions', [PermissionController::class, 'stor
 Route::put('admin/permissions/permissions/{permission}', [PermissionController::class, 'updatePermission'])->name('admin.permissions.permissions.update');
 Route::delete('admin/permissions/permissions/{permission}', [PermissionController::class, 'destroyPermission'])->name('admin.permissions.permissions.destroy');
 Route::put('admin/permissions/users/{user}', [PermissionController::class, 'updateUserPermissions'])->name('admin.permissions.users.update');
+
+// Admin products module
+Route::prefix('admin')->name('admin.products.')->group(function () {
+    Route::get('products', [App\Http\Controllers\ProductController::class, 'index'])->name('index');
+    Route::get('products/create', [App\Http\Controllers\ProductController::class, 'create'])->name('create');
+    Route::post('products', [App\Http\Controllers\ProductController::class, 'store'])->name('store');
+    Route::get('products/{product}/edit', [App\Http\Controllers\ProductController::class, 'edit'])->name('edit');
+    Route::put('products/{product}', [App\Http\Controllers\ProductController::class, 'update'])->name('update');
+    Route::delete('products/{product}', [App\Http\Controllers\ProductController::class, 'destroy'])->name('destroy');
+});
