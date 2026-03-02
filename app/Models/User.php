@@ -20,7 +20,10 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'phone',
         'password',
+        'role_id',
+        'status',
     ];
 
     /**
@@ -43,6 +46,39 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'status' => 'boolean',
         ];
+    }
+
+    /**
+     * Get the role for this user
+     */
+    public function role()
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    /**
+     * Get all permissions through the user's role
+     */
+    public function permissions()
+    {
+        return $this->role ? $this->role->permissions : collect();
+    }
+
+    /**
+     * Check if user has a specific role
+     */
+    public function hasRole($roleSlug)
+    {
+        return $this->role && $this->role->slug === $roleSlug;
+    }
+
+    /**
+     * Check if user has a specific permission (through role)
+     */
+    public function hasPermission($permissionName)
+    {
+        return $this->role && $this->role->permissions()->where('name', $permissionName)->exists();
     }
 }

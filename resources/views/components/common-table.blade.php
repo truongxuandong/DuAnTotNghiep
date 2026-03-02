@@ -60,12 +60,22 @@
                                 @if($key === '__index')
                                     @php
                                         $rootIndex = is_array($row) ? ($row['root_index'] ?? null) : ($row->root_index ?? null);
+                                        $rowLoop = $loop->parent ?? null; // vòng lặp foreach $rows
+                                        $level = is_array($row) ? ($row['level'] ?? 0) : ($row->level ?? 0);
                                     @endphp
-                                    @if($rootIndex !== null)
-                                        {{ $rootIndex }}
+                                    @if($level > 0)
+                                        {{-- Don't show index for children in tree --}}
                                     @else
-                                        {{-- Category con không có số thứ tự --}}
-                                        <span class="text-gray-400">-</span>
+                                        @if($rootIndex !== null)
+                                            {{ $rootIndex }}
+                                        @elseif($rowLoop && is_object($rows) && method_exists($rows, 'firstItem'))
+                                            {{-- Normal pagination index --}}
+                                            {{ $rows->firstItem() + $rowLoop->index }}
+                                        @elseif($rowLoop)
+                                            {{ $rowLoop->iteration }}
+                                        @else
+                                            {{ $loop->iteration }}
+                                        @endif
                                     @endif
                                 @elseif(isset($col['type']) && $col['type'] === 'status')
                                     @php
@@ -84,6 +94,65 @@
                                         <span class="px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-800">Active</span>
                                     @else
                                         <span class="px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-800">Inactive</span>
+                                    @endif
+                                @elseif(isset($col['type']) && $col['type'] === 'role-display')
+                                    @if($value && (is_array($value) || is_object($value)))
+                                        @php
+                                            $roleName = is_array($value) ? ($value['name'] ?? '') : ($value->name ?? '');
+                                        @endphp
+                                        @if($roleName)
+                                            <span class="px-2 py-1 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                                                {{ $roleName }}
+                                            </span>
+                                        @else
+                                            <span class="text-gray-400 text-sm">No role</span>
+                                        @endif
+                                    @else
+                                        <span class="text-gray-400 text-sm">No role</span>
+                                    @endif
+                                @elseif(isset($col['type']) && $col['type'] === 'roles-list')
+                                    @if(is_array($value) || (is_object($value) && method_exists($value, 'toArray')))
+                                        @php
+                                            $roles = is_array($value) ? $value : $value->toArray();
+                                        @endphp
+                                        @if(count($roles) > 0)
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach($roles as $role)
+                                                    @php
+                                                        $roleName = is_array($role) ? ($role['name'] ?? '') : ($role->name ?? '');
+                                                    @endphp
+                                                    <span class="px-2 py-1 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                                                        {{ $roleName }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-gray-400 text-sm">No roles</span>
+                                        @endif
+                                    @else
+                                        <span class="text-gray-400 text-sm">No roles</span>
+                                    @endif
+                                @elseif(isset($col['type']) && $col['type'] === 'permissions-list')
+                                    @if(is_array($value) || (is_object($value) && method_exists($value, 'toArray')))
+                                        @php
+                                            $permissions = is_array($value) ? $value : $value->toArray();
+                                        @endphp
+                                        @if(count($permissions) > 0)
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach($permissions as $permission)
+                                                    @php
+                                                        $permissionName = is_array($permission) ? ($permission['name'] ?? '') : ($permission->name ?? '');
+                                                    @endphp
+                                                    <span class="px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-800">
+                                                        {{ $permissionName }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <span class="text-gray-400 text-sm">No permissions</span>
+                                        @endif
+                                    @else
+                                        <span class="text-gray-400 text-sm">No permissions</span>
                                     @endif
                                 @elseif(isset($col['type']) && $col['type'] === 'tree-name')
                                     @php
