@@ -9,7 +9,7 @@ return [
     [
         'label' => 'Manage Orders',
         'icon' => 'fa-receipt',
-        'url' => '#',
+        'url' => fn() => route('admin.orders.index'),
     ],
     [
         'label' => 'Manage Users',

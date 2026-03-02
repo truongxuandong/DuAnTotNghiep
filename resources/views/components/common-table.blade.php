@@ -208,7 +208,7 @@
                                         @endforeach
                                     </select>
                                 @elseif(isset($col['render']) && is_callable($col['render']))
-                                    {!! $col['render']($value) !!}
+                                    {!! $col['render']($value, $row) !!}
                                 @elseif(!empty($col['link']) && $col['link'] === true && filter_var($value, FILTER_VALIDATE_EMAIL))
                                     <a href="mailto:{{ $value }}" class="text-blue-600 hover:underline">{{ $value }}</a>
                                 @else

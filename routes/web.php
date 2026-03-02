@@ -66,12 +66,22 @@ Route::put('admin/permissions/permissions/{permission}', [PermissionController::
 Route::delete('admin/permissions/permissions/{permission}', [PermissionController::class, 'destroyPermission'])->name('admin.permissions.permissions.destroy');
 Route::put('admin/permissions/users/{user}', [PermissionController::class, 'updateUserPermissions'])->name('admin.permissions.users.update');
 
-// Admin products module
-Route::prefix('admin')->name('admin.products.')->group(function () {
-    Route::get('products', [App\Http\Controllers\ProductController::class, 'index'])->name('index');
-    Route::get('products/create', [App\Http\Controllers\ProductController::class, 'create'])->name('create');
-    Route::post('products', [App\Http\Controllers\ProductController::class, 'store'])->name('store');
-    Route::get('products/{product}/edit', [App\Http\Controllers\ProductController::class, 'edit'])->name('edit');
-    Route::put('products/{product}', [App\Http\Controllers\ProductController::class, 'update'])->name('update');
-    Route::delete('products/{product}', [App\Http\Controllers\ProductController::class, 'destroy'])->name('destroy');
+// Admin modules
+Route::prefix('admin')->name('admin.')->group(function () {
+    // Products
+    Route::prefix('products')->name('products.')->group(function () {
+        Route::get('', [App\Http\Controllers\ProductController::class, 'index'])->name('index');
+        Route::get('create', [App\Http\Controllers\ProductController::class, 'create'])->name('create');
+        Route::post('', [App\Http\Controllers\ProductController::class, 'store'])->name('store');
+        Route::get('{product}/edit', [App\Http\Controllers\ProductController::class, 'edit'])->name('edit');
+        Route::put('{product}', [App\Http\Controllers\ProductController::class, 'update'])->name('update');
+        Route::delete('{product}', [App\Http\Controllers\ProductController::class, 'destroy'])->name('destroy');
+    });
+
+    // Orders
+    Route::prefix('orders')->name('orders.')->group(function () {
+        Route::get('', [App\Http\Controllers\OrderController::class, 'index'])->name('index');
+        Route::get('{order}', [App\Http\Controllers\OrderController::class, 'show'])->name('show');
+        Route::patch('{order}/status', [App\Http\Controllers\OrderController::class, 'updateStatus'])->name('updateStatus');
+    });
 });
